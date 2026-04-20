@@ -1,0 +1,267 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Quản Trị Cát Tường Coffee</title>
+    <link href="https://fonts.googleapis.com/css2?family=Special+Elite&family=Inter:wght@400;600;700&family=Oswald:wght@400;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css">
+    
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/9.1.3/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/9.1.3/firebase-database-compat.js"></script>
+
+    <style>
+        :root { 
+            --cong-green: #3a4d39; 
+            --cong-dark: #2a3829; 
+            --cong-red: #b22222;
+            --bg-beige: #f4f1ea; 
+            --sidebar-width: 260px; 
+        }
+        * { box-sizing: border-box; }
+        body { font-family: 'Inter', sans-serif; background-color: var(--bg-beige); display: flex; margin: 0; min-height: 100vh; scroll-behavior: smooth; }
+        
+        /* Đăng nhập */
+        #login-overlay {
+            position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+            background: var(--cong-dark); display: flex; justify-content: center;
+            align-items: center; z-index: 9999;
+        }
+        .login-box {
+            background: white; padding: 40px; border-radius: 15px;
+            text-align: center; width: 350px; box-shadow: 0 10px 30px rgba(0,0,0,0.5);
+        }
+        .login-box h2 { font-family: 'Special Elite'; margin-bottom: 25px; color: var(--cong-green); }
+        .login-box input {
+            width: 100%; padding: 15px; margin-bottom: 20px;
+            border: 1px solid #ddd; border-radius: 8px; outline: none; font-size: 1rem;
+        }
+        .login-box button {
+            width: 100%; padding: 15px; background: var(--cong-green);
+            color: white; border: none; border-radius: 8px; cursor: pointer; font-weight: bold; font-size: 1rem;
+        }
+
+        /* Sidebar */
+        .sidebar { 
+            width: var(--sidebar-width); background: var(--cong-dark); 
+            height: 100vh; position: fixed; color: white; padding: 25px 15px; 
+        }
+        .sidebar-brand { font-family: 'Special Elite'; font-size: 1.6rem; text-align: center; margin-bottom: 30px; color: #e9e4d7; border-bottom: 1px solid #444; padding-bottom: 15px; }
+        .nav-item { 
+            padding: 15px; cursor: pointer; display: flex; align-items: center; gap: 12px; 
+            border-radius: 8px; transition: 0.3s; font-family: 'Oswald'; text-transform: uppercase;
+        }
+        .nav-item:hover { background: var(--cong-green); }
+
+        /* Main Content */
+        .main-content { margin-left: var(--sidebar-width); flex-grow: 1; padding: 40px; display: none; }
+        
+        .header-flex { display: flex; justify-content: space-between; align-items: center; margin-bottom: 35px; }
+        .stats-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 25px; margin-bottom: 35px; }
+        .stat-card { background: white; padding: 25px; border-radius: 12px; border-left: 6px solid var(--cong-green); box-shadow: 0 4px 6px rgba(0,0,0,0.05); }
+        .stat-card h3 { margin: 0 0 10px 0; font-size: 0.9rem; color: #666; text-transform: uppercase; }
+        .stat-card .value { font-size: 2.2rem; font-weight: 700; color: var(--cong-dark); font-family: 'Oswald'; }
+        
+        .content-box { background: white; padding: 30px; border-radius: 12px; box-shadow: 0 4px 10px rgba(0,0,0,0.05); margin-bottom: 40px; }
+        .content-box h2 { font-family: 'Special Elite'; margin-top: 0; display: flex; align-items: center; gap: 10px; }
+
+        /* Bảng */
+        table { width: 100%; border-collapse: collapse; margin-top: 15px; }
+        th { background: #f8f9fa; padding: 15px; text-align: left; border-bottom: 2px solid #eee; color: #555; font-family: 'Oswald'; text-transform: uppercase; font-size: 0.9rem; }
+        td { padding: 15px; border-bottom: 1px solid #eee; vertical-align: top; }
+
+        /* Hiển thị món ăn xuống dòng */
+        .items-list { 
+            background: #f9f7f2; padding: 12px; border-radius: 6px; 
+            border-left: 3px solid var(--cong-green); line-height: 1.6; font-size: 0.95rem;
+        }
+
+        .btn { padding: 8px 16px; border: none; border-radius: 6px; cursor: pointer; font-weight: 600; font-family: 'Oswald'; transition: 0.3s; }
+        .btn-done { background: #d4edda; color: #155724; }
+        .btn-done:hover { background: #c3e6cb; }
+        .btn-cancel { background: #f8d7da; color: #721c24; margin-left: 8px; }
+        .btn-export { background: var(--cong-green); color: white; display: flex; align-items: center; gap: 8px; }
+
+        .status-badge { padding: 5px 12px; border-radius: 20px; font-size: 0.75rem; font-weight: 700; text-transform: uppercase; }
+        .badge-success { background: #e8f5e9; color: #2e7d32; }
+        .badge-danger { background: #ffebee; color: #c62828; }
+    </style>
+</head>
+<body>
+
+    <div id="login-overlay">
+        <div class="login-box">
+            <h2>CÁT TƯỜNG ADMIN</h2>
+            <input type="password" id="admin-password" placeholder="Nhập mật khẩu quản trị">
+            <button onclick="checkLogin()">ĐĂNG NHẬP</button>
+        </div>
+    </div>
+
+    <aside class="sidebar">
+        <div class="sidebar-brand">CÁT TƯỜNG</div>
+        <div class="nav-item" onclick="window.scrollTo(0,0)"><i class="fas fa-home"></i> <span>Tổng quan</span></div>
+        <div class="nav-item" onclick="document.getElementById('sec-pending').scrollIntoView()"><i class="fas fa-clock"></i> <span>Đơn hàng chờ</span></div>
+        <div class="nav-item" onclick="document.getElementById('sec-history').scrollIntoView()"><i class="fas fa-history"></i> <span>Lịch sử</span></div>
+        <div class="nav-item" onclick="exportExcel()"><i class="fas fa-file-excel"></i> <span>Xuất Excel</span></div>
+    </aside>
+
+    <main class="main-content" id="admin-main">
+        <div class="header-flex">
+            <h1 style="font-family: 'Special Elite'; color: var(--cong-dark); margin: 0;">Quản Lý Doanh Thu</h1>
+            <button class="btn btn-export" onclick="exportExcel()"><i class="fas fa-download"></i> TẢI BÁO CÁO EXCEL</button>
+        </div>
+        
+        <div class="stats-grid">
+            <div class="stat-card">
+                <h3>Doanh thu hôm nay</h3>
+                <div class="value" id="total-revenue">0đ</div>
+            </div>
+            <div class="stat-card">
+                <h3>Số đơn hàng hôm nay</h3>
+                <div class="value" id="total-orders">0</div>
+            </div>
+        </div>
+
+        <div class="content-box" id="sec-pending">
+            <h2 style="color: var(--cong-red);"><i class="fas fa-mug-hot"></i> ĐƠN HÀNG ĐANG CHỜ</h2>
+            <table>
+                <thead>
+                    <tr>
+                        <th style="width: 25%;">Khách / Bàn</th>
+                        <th style="width: 45%;">Danh sách món</th>
+                        <th>Tổng tiền</th>
+                        <th>Thao tác</th>
+                    </tr>
+                </thead>
+                <tbody id="list-pending"></tbody>
+            </table>
+        </div>
+
+        <div class="content-box" id="sec-history">
+            <h2 style="color: var(--cong-green);"><i class="fas fa-check-circle"></i> LỊCH SỬ GIAO DỊCH</h2>
+            <table>
+                <thead>
+                    <tr>
+                        <th style="width: 25%;">Thời gian / Khách</th>
+                        <th style="width: 45%;">Món đã dùng</th>
+                        <th>Tổng tiền</th>
+                        <th>Trạng thái</th>
+                    </tr>
+                </thead>
+                <tbody id="list-history"></tbody>
+            </table>
+        </div>
+    </main>
+
+    <script>
+        function checkLogin() {
+            const pass = document.getElementById('admin-password').value;
+            if (pass === "cattuong") {
+                document.getElementById('login-overlay').style.display = 'none';
+                document.getElementById('admin-main').style.display = 'block';
+                initFirebase();
+            } else {
+                alert("Mật khẩu không chính xác!");
+            }
+        }
+
+        function initFirebase() {
+            const firebaseConfig = {
+                apiKey: "AIzaSyBsP5Xr4syz3VPSS0OKUtSHq07cOkiF68Y",
+                authDomain: "duanbancaphe-85d26.firebaseapp.com",
+                databaseURL: "https://duanbancaphe-85d26-default-rtdb.firebaseio.com",
+                projectId: "duanbancaphe-85d26",
+                storageBucket: "duanbancaphe-85d26.firebasestorage.app",
+                messagingSenderId: "100886910992",
+                appId: "1:100886910992:web:94f9dcaf30edaf51f45295"
+            };
+
+            if (!firebase.apps.length) firebase.initializeApp(firebaseConfig);
+            const database = firebase.database();
+            const today = new Date().toLocaleDateString('vi-VN');
+
+            database.ref('orders').on('value', (snapshot) => {
+                const data = snapshot.val();
+                let allOrders = [];
+                if (data) {
+                    allOrders = Object.keys(data).map(key => ({ id: key, ...data[key] }));
+                }
+
+                // Lọc đơn hôm nay để tính thống kê
+                const todayOrders = allOrders.filter(o => o.date === today && o.status !== 'Hủy');
+                const totalRev = todayOrders.reduce((sum, o) => sum + (Number(o.total) || 0), 0);
+                document.getElementById('total-revenue').innerText = totalRev.toLocaleString() + 'đ';
+                document.getElementById('total-orders').innerText = todayOrders.length;
+
+                renderTables(allOrders);
+            });
+        }
+
+        function renderTables(orders) {
+            const pendingBody = document.getElementById('list-pending');
+            const historyBody = document.getElementById('list-history');
+            
+            const sorted = [...orders].reverse();
+
+            // ĐƠN CHỜ (Mới)
+            const pending = sorted.filter(o => !o.status || o.status === 'Mới');
+            pendingBody.innerHTML = pending.length ? pending.map(o => `
+                <tr>
+                    <td>
+                        <strong style="font-size: 1.1rem; color: var(--cong-dark);">${o.customer || "Khách"}</strong><br>
+                        <small style="color: #666;">Vị trí: ${o.location || "?"}</small><br>
+                        <small style="color: #999;">${o.time}</small>
+                    </td>
+                    <td><div class="items-list">${formatItems(o.items)}</div></td>
+                    <td style="font-weight: 700; color: var(--cong-green);">${Number(o.total).toLocaleString()}đ</td>
+                    <td>
+                        <button class="btn btn-done" onclick="updateStatus('${o.id}', 'Hoàn thành')">XONG</button>
+                        <button class="btn btn-cancel" onclick="updateStatus('${o.id}', 'Hủy')">HỦY</button>
+                    </td>
+                </tr>
+            `).join('') : '<tr><td colspan="4" style="text-align:center; padding:30px; color:#999;">Không có đơn hàng nào đang chờ.</td></tr>';
+
+            // LỊCH SỬ (Xong/Hủy)
+            const history = sorted.filter(o => o.status === 'Hoàn thành' || o.status === 'Hủy');
+            historyBody.innerHTML = history.map(o => `
+                <tr>
+                    <td>
+                        <strong>${o.customer}</strong><br>
+                        <small>${o.date} ${o.time}</small>
+                    </td>
+                    <td><div class="items-list">${formatItems(o.items)}</div></td>
+                    <td style="font-weight: 700;">${Number(o.total).toLocaleString()}đ</td>
+                    <td><span class="status-badge ${o.status==='Hoàn thành'?'badge-success':'badge-danger'}">${o.status}</span></td>
+                </tr>
+            `).join('');
+        }
+
+        function formatItems(items) {
+            if (!items) return "Không có món";
+            const list = Array.isArray(items) ? items : items.split(',');
+            return list.map((item, i) => `${i + 1}. ${item.trim()}`).join('<br>');
+        }
+
+        function updateStatus(id, status) {
+            firebase.database().ref('orders/' + id).update({ status: status });
+        }
+
+        function exportExcel() {
+            firebase.database().ref('orders').once('value', (snapshot) => {
+                const data = snapshot.val();
+                if (!data) return alert("Không có dữ liệu!");
+                const list = Object.values(data).map(o => ({
+                    "Ngày": o.date, "Giờ": o.time, "Khách": o.customer, "Bàn": o.location,
+                    "Món": Array.isArray(o.items) ? o.items.join(", ") : o.items,
+                    "Tổng tiền": o.total, "Trạng thái": o.status || "Mới"
+                }));
+                const ws = XLSX.utils.json_to_sheet(list);
+                const wb = XLSX.utils.book_new();
+                XLSX.utils.book_append_sheet(wb, ws, "Doanh Thu");
+                XLSX.writeFile(wb, "Bao_Cao_Cat_Tuong.xlsx");
+            });
+        }
+    </script>
+</body>
+</html>
